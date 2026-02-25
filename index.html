@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Faast - 数据驱动的室内气动训练 | Data-Driven Indoor Aero Training</title>
+<meta name="description" content="基于计算机视觉的室内气动训练系统，实时追踪CdA变化，量化每一次姿态调整带来的功率节省。">
+<meta property="og:title" content="Faast - 每一瓦都不浪费">
+<meta property="og:description" content="基于计算机视觉的室内气动训练系统，实时追踪CdA变化。">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  ::selection { background: rgba(0,200,150,0.25); }
+  
+  :root {
+    --accent: #00c896;
+    --accent-blue: #00a3ff;
+    --bg: #08090d;
+    --text: #e8e8e8;
+    --text-dim: rgba(255,255,255,0.45);
+    --text-faint: rgba(255,255,255,0.25);
+    --border: rgba(255,255,255,0.05);
+    --grad: linear-gradient(135deg, #00c896 0%, #00a3ff 100%);
+    --ff-zh: 'Noto Sans SC', 'PingFang SC', -apple-system, sans-serif;
+    --ff-en: 'DM Sans', -apple-system, sans-serif;
+    --ff-display-zh: 'Noto Sans SC', sans-serif;
+    --ff-display-en: 'Space Grotesk', 'DM Sans', sans-serif;
+    --ff-mono: 'DM Mono', 'Space Grotesk', monospace;
+    --ff: var(--ff-zh);
+    --ff-display: var(--ff-display-zh);
+  }
+  
+  body.lang-en { --ff: var(--ff-en); --ff-display: var(--ff-display-en); }
+  
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--ff);
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+  /* Buttons */
+  .f-btn {
+    background: var(--grad); color: #fff; border: none; padding: 14px 36px;
+    font-size: 15px; font-weight: 600; cursor: pointer; font-family: var(--ff);
+    transition: all 0.3s; letter-spacing: 0.5px; display: inline-block; text-align: center;
+    text-decoration: none;
+  }
+  .f-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(0,200,150,0.25); }
+  .f-btn-outline {
+    background: transparent; color: var(--accent); border: 1px solid rgba(0,200,150,0.3);
+    padding: 14px 36px; font-size: 15px; font-weight: 500; cursor: pointer;
+    font-family: var(--ff); transition: all 0.3s; text-decoration: none; display: inline-block; text-align: center;
+  }
+  .f-btn-outline:hover { border-color: var(--accent); background: rgba(0,200,150,0.05); }
+
+  /* Inputs */
+  .f-input {
+    width: 100%; padding: 13px 16px; background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08); color: #fff; font-size: 14px;
+    font-family: var(--ff); outline: none; transition: all 0.3s;
+  }
+  .f-input:focus { border-color: var(--accent); background: rgba(0,200,150,0.03); }
+  .f-input::placeholder { color: var(--text-faint); }
+  select.f-input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%23ffffff30' d='M5 7L1 3h8z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+  select.f-input option { background: #12131a; color: #fff; }
+
+  /* Cards */
+  .card {
+    background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+    padding: 36px 28px; transition: all 0.4s;
+  }
+  .card:hover { border-color: rgba(0,200,150,0.2); background: rgba(0,200,150,0.02); transform: translateY(-3px); }
+
+  /* Nav */
+  .navbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100; height: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 clamp(16px, 4vw, 64px); transition: all 0.3s;
+  }
+  .navbar.scrolled { background: rgba(8,9,13,0.92); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .nav-logo {
+    cursor: pointer; font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+    font-size: 22px; letter-spacing: 4px; background: var(--grad);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .nav-links { display: flex; align-items: center; gap: 8px; }
+  .nav-btn { background: none; border: none; color: var(--text-dim); font-size: 13px; cursor: pointer; font-family: var(--ff); transition: color 0.3s; padding: 8px 12px; }
+  .nav-btn:hover { color: var(--accent); }
+  .lang-sw { padding: 4px 10px; font-size: 12px; cursor: pointer; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: rgba(255,255,255,0.4); font-family: var(--ff); transition: all 0.3s; }
+  .lang-sw.on { border-color: var(--accent); color: var(--accent); background: rgba(0,200,150,0.06); }
+  .nav-cta { padding: 8px 20px !important; font-size: 13px !important; margin-left: 12px; }
+  .lang-group { display: flex; gap: 2px; margin-left: 12px; }
+
+  /* Mobile */
+  .mob-toggle { display: none; flex-direction: column; gap: 5px; background: none; border: none; cursor: pointer; padding: 8px; }
+  .mob-toggle span { width: 20px; height: 1.5px; background: #fff; transition: all 0.3s; display: block; }
+  .mobile-menu {
+    display: none; position: fixed; top: 64px; left: 0; right: 0; bottom: 0; z-index: 99;
+    background: rgba(8,9,13,0.98); flex-direction: column; align-items: center;
+    justify-content: center; gap: 28px;
+  }
+  .mobile-menu.open { display: flex; }
+
+  @media (max-width: 768px) {
+    .nav-links { display: none; }
+    .mob-toggle { display: flex; }
+  }
+
+  /* Sections */
+  .section { padding: clamp(48px, 8vw, 100px) clamp(20px, 5vw, 80px); }
+  .section-inner { max-width: 1000px; margin: 0 auto; }
+  .section-header { text-align: center; margin-bottom: 56px; }
+  .section-label { font-size: 11px; letter-spacing: 3px; color: var(--accent); margin-bottom: 12px; font-weight: 500; }
+  .section-title { font-family: var(--ff-display); font-size: clamp(24px, 4vw, 36px); font-weight: 700; }
+
+  /* Hero */
+  .hero {
+    min-height: 100vh; display: flex; flex-direction: column; justify-content: center;
+    padding: 100px clamp(20px, 5vw, 80px) 40px; position: relative; overflow: hidden;
+  }
+  .hero-grid {
+    position: absolute; inset: 0; opacity: 0.03; pointer-events: none;
+    background-image: linear-gradient(rgba(0,200,150,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(0,200,150,0.3) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .hero-chart { position: absolute; top: 15%; right: 5%; width: 45%; max-width: 500px; opacity: 0.7; pointer-events: none; }
+  .hero-content { position: relative; z-index: 1; max-width: 620px; animation: fadeUp 0.8s ease both; }
+  .hero-badge {
+    display: inline-block; padding: 6px 14px; margin-bottom: 20px;
+    background: rgba(0,200,150,0.08); border: 1px solid rgba(0,200,150,0.15);
+    font-size: 12px; color: var(--accent); letter-spacing: 2px; font-weight: 500;
+  }
+  .hero-tagline { font-size: 11px; letter-spacing: 3px; color: rgba(255,255,255,0.35); margin-bottom: 16px; font-weight: 500; }
+  .hero-title { font-family: var(--ff-display); font-size: clamp(40px, 8vw, 72px); font-weight: 700; line-height: 1.1; }
+  .hero-title .highlight { background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .hero-sub { font-size: 16px; color: rgba(255,255,255,0.5); max-width: 480px; margin-top: 24px; font-weight: 300; line-height: 1.8; }
+  .hero-actions { margin-top: 36px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .hero-actions small { font-size: 12px; color: var(--text-faint); }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1px; background: rgba(255,255,255,0.04);
+  }
+  .stat-card { text-align: center; padding: 32px 20px; background: var(--bg); position: relative; }
+  .stat-card::after { content: ''; position: absolute; bottom: 0; left: 20%; right: 20%; height: 1px; background: linear-gradient(90deg, transparent, rgba(0,200,150,0.15), transparent); }
+  .stat-val { font-family: var(--ff-mono); font-size: clamp(32px, 5vw, 48px); color: var(--accent); font-weight: 500; line-height: 1; margin-bottom: 12px; }
+  .stat-label { font-size: 13px; color: rgba(255,255,255,0.4); line-height: 1.5; }
+  .stat-note { text-align: center; font-size: 11px; color: rgba(255,255,255,0.2); margin-top: 20px; }
+
+  /* Steps */
+  .steps { display: flex; flex-direction: column; gap: 16px; }
+  .step { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .step-num { font-family: var(--ff-mono); font-size: 36px; color: rgba(0,200,150,0.15); font-weight: 500; min-width: 60px; }
+  .step-body { flex: 1; min-width: 240px; }
+  .step-title { font-family: var(--ff-display); font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .step-desc { font-size: 14px; color: var(--text-dim); font-weight: 300; line-height: 1.8; }
+
+  /* Scenarios */
+  .scenarios-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .scenario-stat {
+    margin-top: 20px; padding: 12px 16px; background: rgba(0,200,150,0.06);
+    border: 1px solid rgba(0,200,150,0.1); font-family: var(--ff-mono); font-size: 13px; color: var(--accent);
+  }
+
+  /* Tech grid */
+  .tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .tech-icon { font-size: 24px; margin-bottom: 14px; }
+  .tech-title { font-family: var(--ff-display); font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .tech-desc { font-size: 13px; color: rgba(255,255,255,0.4); line-height: 1.7; font-weight: 300; }
+
+  /* Pricing */
+  .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: stretch; }
+  .plan { padding: 36px 28px; display: flex; flex-direction: column; position: relative; transition: all 0.3s; background: rgba(255,255,255,0.02); border: 1px solid var(--border); }
+  .plan.highlight { background: rgba(0,200,150,0.04); border-color: rgba(0,200,150,0.25); }
+  .plan-badge { position: absolute; top: -1px; right: 20px; background: var(--grad); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 12px; }
+  .plan-name { font-size: 14px; font-weight: 600; margin-bottom: 16px; color: rgba(255,255,255,0.7); }
+  .plan-price { font-family: 'Space Grotesk', var(--ff-mono); font-size: 36px; font-weight: 700; color: #fff; }
+  .plan-period { font-size: 14px; color: rgba(255,255,255,0.35); }
+  .plan-annual { font-size: 12px; color: var(--text-faint); margin-bottom: 24px; margin-top: 4px; }
+  .plan-features { flex: 1; }
+  .plan-feature { font-size: 13px; color: rgba(255,255,255,0.5); padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.03); display: flex; gap: 8px; align-items: center; }
+  .plan-feature .check { color: var(--accent); font-size: 14px; }
+  .plan .f-btn, .plan .f-btn-outline { margin-top: 24px; width: 100%; }
+
+  /* Social */
+  .social-cards { display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; }
+  .qr-placeholder {
+    width: 140px; height: 140px; background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center;
+    justify-content: center; margin-bottom: 12px; text-align: center;
+    font-size: 14px; color: rgba(255,255,255,0.2);
+  }
+  .qr-placeholder .icon { font-size: 36px; margin-bottom: 8px; }
+  .social-label { font-size: 13px; color: rgba(255,255,255,0.5); font-weight: 500; text-align: center; }
+
+  /* Form */
+  .form-wrap { max-width: 480px; margin: 0 auto; }
+  .form-fields { display: flex; flex-direction: column; gap: 12px; }
+  .form-success {
+    text-align: center; padding: 40px; background: rgba(0,200,150,0.05);
+    border: 1px solid rgba(0,200,150,0.15); animation: fadeUp 0.5s ease;
+  }
+  .form-success .icon { font-size: 40px; margin-bottom: 12px; }
+  .form-success p { font-size: 16px; color: var(--accent); }
+  .form-privacy { text-align: center; font-size: 11px; color: rgba(255,255,255,0.2); margin-top: 4px; }
+
+  /* Footer */
+  .footer { padding: 48px clamp(20px, 5vw, 80px) 32px; border-top: 1px solid rgba(255,255,255,0.04); }
+  .footer-inner { max-width: 1000px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 48px; justify-content: space-between; }
+  .footer-logo { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: 3px; background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px; }
+  .footer-tagline { font-size: 12px; color: var(--text-faint); }
+  .footer-col-title { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.5); margin-bottom: 12px; letter-spacing: 0.5px; }
+  .footer-col a, .footer-col span { display: block; font-size: 13px; color: var(--text-faint); padding: 3px 0; cursor: pointer; text-decoration: none; }
+  .footer-bottom { max-width: 1000px; margin: 32px auto 0; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.03); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .footer-bottom span { font-size: 11px; color: rgba(255,255,255,0.15); }
+
+  /* Language visibility */
+  [data-lang="en"] { display: none; }
+  body.lang-en [data-lang="en"] { display: initial; }
+  body.lang-en [data-lang="zh"] { display: none; }
+  body.lang-en .hero-title { font-size: clamp(48px, 9vw, 80px); letter-spacing: -1px; }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="navbar" id="navbar">
+  <div class="nav-logo" onclick="window.scrollTo({top:0,behavior:'smooth'})">FAAST</div>
+  <div class="nav-links">
+    <button class="nav-btn" onclick="scrollTo_('data')"><span data-lang="zh">数据驱动</span><span data-lang="en">Data</span></button>
+    <button class="nav-btn" onclick="scrollTo_('how')"><span data-lang="zh">产品</span><span data-lang="en">Product</span></button>
+    <button class="nav-btn" onclick="scrollTo_('tech')"><span data-lang="zh">技术</span><span data-lang="en">Tech</span></button>
+    <button class="nav-btn" onclick="scrollTo_('pricing')"><span data-lang="zh">价格</span><span data-lang="en">Pricing</span></button>
+    <div class="lang-group">
+      <button class="lang-sw on" id="langZh" onclick="setLang('zh')">中文</button>
+      <button class="lang-sw" id="langEn" onclick="setLang('en')">EN</button>
+    </div>
+    <button class="f-btn nav-cta" onclick="scrollTo_('signup')"><span data-lang="zh">立即体验</span><span data-lang="en">Try Free</span></button>
+  </div>
+  <button class="mob-toggle" id="mobToggle" onclick="toggleMenu()">
+    <span></span><span></span><span></span>
+  </button>
+</nav>
+
+<!-- MOBILE MENU -->
+<div class="mobile-menu" id="mobileMenu">
+  <button class="nav-btn" style="font-size:18px" onclick="scrollTo_('data')"><span data-lang="zh">数据驱动</span><span data-lang="en">Data</span></button>
+  <button class="nav-btn" style="font-size:18px" onclick="scrollTo_('how')"><span data-lang="zh">产品</span><span data-lang="en">Product</span></button>
+  <button class="nav-btn" style="font-size:18px" onclick="scrollTo_('tech')"><span data-lang="zh">技术</span><span data-lang="en">Tech</span></button>
+  <button class="nav-btn" style="font-size:18px" onclick="scrollTo_('pricing')"><span data-lang="zh">价格</span><span data-lang="en">Pricing</span></button>
+  <div style="display:flex;gap:6px">
+    <button class="lang-sw on" onclick="setLang('zh')">中文</button>
+    <button class="lang-sw" onclick="setLang('en')">EN</button>
+  </div>
+  <button class="f-btn" onclick="scrollTo_('signup')"><span data-lang="zh">立即体验</span><span data-lang="en">Try Free</span></button>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-grid"></div>
+  <div class="hero-chart">
+    <canvas id="cdaChart" style="width:100%;height:200px;display:block"></canvas>
+    <div style="font-family:var(--ff-mono);font-size:11px;color:rgba(0,200,150,0.4);margin-top:8px;text-align:right">
+      CdA ▼ 0.285 → 0.241 &nbsp;|&nbsp; Δ -15.4%
+    </div>
+  </div>
+  <div class="hero-content">
+    <div class="hero-badge">
+      <span data-lang="zh">专业骑行者的秘密武器</span>
+      <span data-lang="en">The serious rider's secret weapon</span>
+    </div>
+    <div class="hero-tagline">
+      <span data-lang="zh">数据驱动 · 气动优化</span>
+      <span data-lang="en">DATA-DRIVEN · AERO OPTIMIZATION</span>
+    </div>
+    <h1 class="hero-title">
+      <span data-lang="zh">每一瓦<br><span class="highlight">都不浪费</span></span>
+      <span data-lang="en">Every Watt<br><span class="highlight">Counts</span></span>
+    </h1>
+    <p class="hero-sub">
+      <span data-lang="zh">基于计算机视觉的室内气动训练系统，实时追踪CdA变化，量化每一次姿态调整带来的功率节省。让数据指导你的空气动力学优化。</span>
+      <span data-lang="en">Computer vision-based indoor aero training. Track CdA changes in real-time and quantify the power savings from every position adjustment. Let data guide your aerodynamic optimization.</span>
+    </p>
+    <div class="hero-actions">
+      <button class="f-btn" onclick="scrollTo_('signup')">
+        <span data-lang="zh">开始免费试用</span><span data-lang="en">Start Free Trial</span>
+      </button>
+      <small>
+        <span data-lang="zh">14天免费体验 · 无需信用卡</span>
+        <span data-lang="en">14-day free trial · No credit card required</span>
+      </small>
+    </div>
+  </div>
+</section>
+
+<!-- DATA PROOF -->
+<section class="section" id="data" style="border-top:1px solid rgba(255,255,255,0.04)">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-label"><span data-lang="zh">数据不说谎</span><span data-lang="en">The Data Speaks</span></div>
+      <h2 class="section-title"><span data-lang="zh">真实的性能提升，可量化的训练成果</span><span data-lang="en">Real performance gains you can measure</span></h2>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-val">8-15%</div><div class="stat-label"><span data-lang="zh">平均CdA优化幅度</span><span data-lang="en">Average CdA improvement</span></div></div>
+      <div class="stat-card"><div class="stat-val">15-40W</div><div class="stat-label"><span data-lang="zh">40km/h时节省功率</span><span data-lang="en">Power saved at 40km/h</span></div></div>
+      <div class="stat-card"><div class="stat-val">30-90s</div><div class="stat-label"><span data-lang="zh">每40公里节省时间</span><span data-lang="en">Time saved per 40km</span></div></div>
+      <div class="stat-card"><div class="stat-val">0.025</div><div class="stat-label"><span data-lang="zh">平均CdA可降至该值以下</span><span data-lang="en">Achievable CdA threshold</span></div></div>
+    </div>
+    <p class="stat-note"><span data-lang="zh">* 基于真实用户测试数据，实际效果因个人情况而异</span><span data-lang="en">* Based on real user testing data. Individual results may vary.</span></p>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section" id="how">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-label"><span data-lang="zh">三步开始</span><span data-lang="en">Three Steps</span></div>
+      <h2 class="section-title"><span data-lang="zh">无需风洞，无需额外硬件</span><span data-lang="en">No wind tunnel. No extra hardware.</span></h2>
+    </div>
+    <div class="steps">
+      <div class="card step">
+        <div class="step-num">01</div>
+        <div class="step-body">
+          <h3 class="step-title"><span data-lang="zh">架设摄像头</span><span data-lang="en">Set Up Camera</span></h3>
+          <p class="step-desc"><span data-lang="zh">使用手机或Intel RealSense深度摄像头，对准骑行台。5分钟完成设置，即刻开始训练。</span><span data-lang="en">Use your phone or an Intel RealSense depth camera, pointed at your trainer. 5 minutes to set up, start training immediately.</span></p>
+        </div>
+      </div>
+      <div class="card step">
+        <div class="step-num">02</div>
+        <div class="step-body">
+          <h3 class="step-title"><span data-lang="zh">骑行 · 实时反馈</span><span data-lang="en">Ride · Real-Time Feedback</span></h3>
+          <p class="step-desc"><span data-lang="zh">AI持续分析骑行姿态，实时显示CdA值、迎风面积和预估功率节省。每一个细微调整都被量化。</span><span data-lang="en">AI continuously analyzes your position, showing live CdA, frontal area, and estimated power savings. Every micro-adjustment is quantified.</span></p>
+        </div>
+      </div>
+      <div class="card step">
+        <div class="step-num">03</div>
+        <div class="step-body">
+          <h3 class="step-title"><span data-lang="zh">数据追踪 · 持续优化</span><span data-lang="en">Track · Optimize</span></h3>
+          <p class="step-desc"><span data-lang="zh">记录每次训练的CdA曲线，对比不同姿态方案，用数据验证最佳气动位置。周报和月报追踪长期进步。</span><span data-lang="en">Record CdA curves from each session, compare position setups, validate your best aero position with data. Weekly and monthly reports track long-term progress.</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCENARIOS -->
+<section class="section" style="background:rgba(0,200,150,0.015)">
+  <div class="section-inner">
+    <div class="section-header">
+      <h2 class="section-title"><span data-lang="zh">适合认真对待骑行的你</span><span data-lang="en">For Riders Who Take It Seriously</span></h2>
+    </div>
+    <div class="scenarios-grid">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div>
+          <h3 class="step-title"><span data-lang="zh">铁人三项备赛</span><span data-lang="en">Triathlon Prep</span></h3>
+          <p class="step-desc"><span data-lang="zh">冬训期间优化TT姿态，用数据锁定最佳气动位置。赛季开始前，你已经快了30秒。</span><span data-lang="en">Optimize your TT position during winter base. Lock in your best aero setup with data. By race season, you're already 30 seconds faster.</span></p>
+        </div>
+        <div class="scenario-stat"><span data-lang="zh">▲ 40km TT平均提升 45秒</span><span data-lang="en">▲ Average 45s improvement over 40km TT</span></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div>
+          <h3 class="step-title"><span data-lang="zh">公路赛突围</span><span data-lang="en">Road Race Breakaways</span></h3>
+          <p class="step-desc"><span data-lang="zh">独骑时空气阻力是最大的敌人。优化巡航姿态，同样功率下骑得更快。</span><span data-lang="en">Solo riding, aero drag is your biggest enemy. Optimize your cruising position — go faster at the same power.</span></p>
+        </div>
+        <div class="scenario-stat"><span data-lang="zh">▲ 巡航速度平均提升 1.2km/h</span><span data-lang="en">▲ Average 1.2km/h cruising speed gain</span></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div>
+          <h3 class="step-title"><span data-lang="zh">Gran Fondo挑战</span><span data-lang="en">Gran Fondo Challenge</span></h3>
+          <p class="step-desc"><span data-lang="zh">长距离骑行中，高效的气动姿态意味着更少的疲劳和更好的成绩。</span><span data-lang="en">On long rides, an efficient aero position means less fatigue and better results.</span></p>
+        </div>
+        <div class="scenario-stat"><span data-lang="zh">▲ 百公里骑行节省功耗 8-12%</span><span data-lang="en">▲ 8-12% power savings over 100km</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TECH -->
+<section class="section" id="tech">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-label"><span data-lang="zh">技术架构</span><span data-lang="en">Technology</span></div>
+      <h2 class="section-title"><span data-lang="zh">计算机视觉 × 空气动力学建模</span><span data-lang="en">Computer Vision × Aerodynamic Modeling</span></h2>
+    </div>
+    <div class="tech-grid">
+      <div class="card"><div class="tech-icon">📱</div><h3 class="tech-title"><span data-lang="zh">手机即传感器</span><span data-lang="en">Your Phone as Sensor</span></h3><p class="tech-desc"><span data-lang="zh">iPhone或安卓手机摄像头即可进行CdA估算。零硬件成本，随时开始。</span><span data-lang="en">iPhone or Android camera for CdA estimation. Zero hardware cost, start anytime.</span></p></div>
+      <div class="card"><div class="tech-icon">📐</div><h3 class="tech-title"><span data-lang="zh">RealSense深度感知</span><span data-lang="en">RealSense Depth Sensing</span></h3><p class="tech-desc"><span data-lang="zh">选配Intel RealSense摄像头，获取毫米级3D身体建模和精确迎风面积测量。</span><span data-lang="en">Optional Intel RealSense camera for millimeter-precise 3D body modeling and frontal area measurement.</span></p></div>
+      <div class="card"><div class="tech-icon">🧠</div><h3 class="tech-title"><span data-lang="zh">AI气动模型</span><span data-lang="en">AI Aero Model</span></h3><p class="tech-desc"><span data-lang="zh">基于数万组骑行姿态数据训练的神经网络，实现实时、精确的CdA预测。</span><span data-lang="en">Neural networks trained on tens of thousands of cycling positions for real-time, accurate CdA prediction.</span></p></div>
+      <div class="card"><div class="tech-icon">📊</div><h3 class="tech-title"><span data-lang="zh">训练数据分析</span><span data-lang="en">Training Analytics</span></h3><p class="tech-desc"><span data-lang="zh">每次训练生成详细报告：CdA随时间变化曲线、姿态对比、功率节省估算。</span><span data-lang="en">Detailed reports per session: CdA over time, position comparison, power savings estimates.</span></p></div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section class="section" id="pricing" style="border-top:1px solid rgba(255,255,255,0.04)">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-label"><span data-lang="zh">选择你的方案</span><span data-lang="en">Choose Your Plan</span></div>
+      <h2 class="section-title"><span data-lang="zh">投资气动优化，回报体现在每一公里</span><span data-lang="en">Invest in aero optimization. See returns every kilometer.</span></h2>
+    </div>
+    <div class="pricing-grid">
+      <!-- Basic -->
+      <div class="plan">
+        <div class="plan-name"><span data-lang="zh">基础版</span><span data-lang="en">Basic</span></div>
+        <div><span class="plan-price">¥49</span><span class="plan-period"><span data-lang="zh">/月</span><span data-lang="en">/mo</span></span></div>
+        <div class="plan-annual"><span data-lang="zh">年付 ¥499（省17%）</span><span data-lang="en">Annual ¥499 (save 17%)</span></div>
+        <div class="plan-features">
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">手机摄像头支持</span><span data-lang="en">Smartphone camera support</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">实时CdA显示</span><span data-lang="en">Real-time CdA display</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">基础训练报告</span><span data-lang="en">Basic training reports</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">每月数据总结</span><span data-lang="en">Monthly data summary</span></div>
+        </div>
+        <button class="f-btn-outline" onclick="scrollTo_('signup')"><span data-lang="zh">开始免费试用</span><span data-lang="en">Start Free Trial</span></button>
+      </div>
+      <!-- Pro -->
+      <div class="plan highlight">
+        <div class="plan-badge"><span data-lang="zh">最受欢迎</span><span data-lang="en">Most Popular</span></div>
+        <div class="plan-name"><span data-lang="zh">专业版</span><span data-lang="en">Pro</span></div>
+        <div><span class="plan-price">¥129</span><span class="plan-period"><span data-lang="zh">/月</span><span data-lang="en">/mo</span></span></div>
+        <div class="plan-annual"><span data-lang="zh">年付 ¥1,299（省16%）</span><span data-lang="en">Annual ¥1,299 (save 16%)</span></div>
+        <div class="plan-features">
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">全部基础版功能</span><span data-lang="en">All Basic features</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">RealSense深度摄像头支持</span><span data-lang="en">RealSense depth camera support</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">高级姿态分析与对比</span><span data-lang="en">Advanced position analysis</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">个性化优化建议</span><span data-lang="en">Personalized optimization tips</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">训练趋势与周报</span><span data-lang="en">Training trends & weekly reports</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">数据导出</span><span data-lang="en">Data export</span></div>
+        </div>
+        <button class="f-btn" onclick="scrollTo_('signup')"><span data-lang="zh">开始免费试用</span><span data-lang="en">Start Free Trial</span></button>
+      </div>
+      <!-- Team -->
+      <div class="plan">
+        <div class="plan-name"><span data-lang="zh">车队版</span><span data-lang="en">Team</span></div>
+        <div><span class="plan-price" style="font-size:28px"><span data-lang="zh">联系我们</span><span data-lang="en">Contact Us</span></span></div>
+        <div class="plan-annual"><span data-lang="zh">定制方案</span><span data-lang="en">Custom plan</span></div>
+        <div class="plan-features">
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">全部专业版功能</span><span data-lang="en">All Pro features</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">多骑手管理</span><span data-lang="en">Multi-rider management</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">车队数据看板</span><span data-lang="en">Team analytics dashboard</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">API接入</span><span data-lang="en">API access</span></div>
+          <div class="plan-feature"><span class="check">✓</span><span data-lang="zh">专属客户经理</span><span data-lang="en">Dedicated account manager</span></div>
+        </div>
+        <button class="f-btn-outline" onclick="scrollTo_('signup')"><span data-lang="zh">咨询详情</span><span data-lang="en">Get in Touch</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SOCIAL -->
+<section class="section" style="background:rgba(0,200,150,0.015)">
+  <div class="section-inner" style="max-width:700px;text-align:center">
+    <h2 class="section-title" style="margin-bottom:8px"><span data-lang="zh">加入Faast骑行社区</span><span data-lang="en">Join the Faast Community</span></h2>
+    <p style="font-size:14px;color:var(--text-dim);margin-bottom:40px"><span data-lang="zh">关注我们，获取气动训练技巧、用户故事和产品更新</span><span data-lang="en">Follow us for aero training tips, user stories, and product updates</span></p>
+    <div class="social-cards">
+      <div>
+        <div class="qr-placeholder"><div><div class="icon">💬</div><div><span data-lang="zh">扫码关注</span><span data-lang="en">Scan to follow</span></div></div></div>
+        <div class="social-label"><span data-lang="zh">微信公众号</span><span data-lang="en">WeChat Official</span></div>
+      </div>
+      <div>
+        <div class="qr-placeholder"><div><div class="icon">📕</div><div><span data-lang="zh">扫码关注</span><span data-lang="en">Scan to follow</span></div></div></div>
+        <div class="social-label"><span data-lang="zh">小红书</span><span data-lang="en">Xiaohongshu</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SIGNUP FORM -->
+<section class="section" id="signup">
+  <div class="form-wrap">
+    <div class="section-header">
+      <div class="section-label"><span data-lang="zh">抢先体验</span><span data-lang="en">Get Early Access</span></div>
+      <h2 class="section-title"><span data-lang="zh">留下联系方式，获取14天免费试用资格</span><span data-lang="en">Leave your details for a 14-day free trial</span></h2>
+    </div>
+    <div id="formFields" class="form-fields">
+      <input class="f-input" id="fname" placeholder="" data-zh="姓名" data-en="Name">
+      <input class="f-input" id="fphone" placeholder="" data-zh="手机号" data-en="Phone">
+      <input class="f-input" id="fwechat" placeholder="" data-zh="微信号" data-en="WeChat ID">
+      <input class="f-input" id="femail" type="email" placeholder="" data-zh="邮箱" data-en="Email">
+      <select class="f-input" id="ftype">
+        <option value="" disabled selected data-zh="你是..." data-en="I am a..."></option>
+        <option data-zh="铁人三项爱好者" data-en="Triathlete"></option>
+        <option data-zh="公路车骑行者" data-en="Road Cyclist"></option>
+        <option data-zh="计时赛选手" data-en="Time Trialist"></option>
+        <option data-zh="骑行教练/车队" data-en="Coach / Team"></option>
+        <option data-zh="其他" data-en="Other"></option>
+      </select>
+      <button class="f-btn" style="width:100%;margin-top:8px" onclick="submitForm()">
+        <span data-lang="zh">申请试用</span><span data-lang="en">Apply for Trial</span>
+      </button>
+      <p class="form-privacy"><span data-lang="zh">我们尊重你的隐私，绝不共享个人信息。</span><span data-lang="en">We respect your privacy and never share personal information.</span></p>
+    </div>
+    <div id="formSuccess" class="form-success" style="display:none">
+      <div class="icon">✓</div>
+      <p><span data-lang="zh">申请成功！我们将在24小时内通过微信联系你。</span><span data-lang="en">Application received! We'll contact you via WeChat within 24 hours.</span></p>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="footer-inner">
+    <div>
+      <div class="footer-logo">FAAST</div>
+      <div class="footer-tagline"><span data-lang="zh">数据驱动的气动训练</span><span data-lang="en">Data-driven aero training</span></div>
+    </div>
+    <div class="footer-col">
+      <div class="footer-col-title"><span data-lang="zh">产品</span><span data-lang="en">Product</span></div>
+      <span><span data-lang="zh">功能介绍</span><span data-lang="en">Features</span></span>
+      <span><span data-lang="zh">价格方案</span><span data-lang="en">Pricing</span></span>
+      <span><span data-lang="zh">更新日志</span><span data-lang="en">Changelog</span></span>
+    </div>
+    <div class="footer-col">
+      <div class="footer-col-title"><span data-lang="zh">支持</span><span data-lang="en">Support</span></div>
+      <span><span data-lang="zh">使用指南</span><span data-lang="en">User Guide</span></span>
+      <span><span data-lang="zh">常见问题</span><span data-lang="en">FAQ</span></span>
+      <span><span data-lang="zh">联系我们</span><span data-lang="en">Contact Us</span></span>
+    </div>
+    <div class="footer-col">
+      <div class="footer-col-title"><span data-lang="zh">关注我们</span><span data-lang="en">Follow Us</span></div>
+      <span><span data-lang="zh">微信公众号</span><span data-lang="en">WeChat</span></span>
+      <span><span data-lang="zh">小红书</span><span data-lang="en">Xiaohongshu</span></span>
+      <span><span data-lang="zh">微博</span><span data-lang="en">Weibo</span></span>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>沪ICP备XXXXXXXX号</span>
+    <span>© 2026 Faast. <span data-lang="zh">保留所有权利。</span><span data-lang="en">All rights reserved.</span></span>
+  </div>
+</footer>
+
+<script>
+// Language
+let currentLang = 'zh';
+function setLang(lang) {
+  currentLang = lang;
+  document.body.className = lang === 'en' ? 'lang-en' : '';
+  document.querySelectorAll('.lang-sw').forEach(b => b.classList.remove('on'));
+  document.querySelectorAll('.lang-sw').forEach(b => { if (b.textContent.includes(lang === 'zh' ? '中' : 'EN')) b.classList.add('on'); });
+  // Update placeholders
+  document.querySelectorAll('.f-input[data-' + lang + ']').forEach(el => {
+    el.placeholder = el.getAttribute('data-' + lang);
+  });
+  // Update select options
+  document.querySelectorAll('select.f-input option').forEach(opt => {
+    const val = opt.getAttribute('data-' + lang);
+    if (val) opt.textContent = val;
+  });
+}
+// Initialize placeholders
+setLang('zh');
+
+// Scroll
+function scrollTo_(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('mobileMenu').classList.remove('open');
+}
+
+// Nav scroll effect
+window.addEventListener('scroll', () => {
+  document.getElementById('navbar').classList.toggle('scrolled', window.scrollY > 40);
+}, { passive: true });
+
+// Mobile menu
+function toggleMenu() {
+  document.getElementById('mobileMenu').classList.toggle('open');
+}
+
+// Form submit
+function submitForm() {
+  document.getElementById('formFields').style.display = 'none';
+  document.getElementById('formSuccess').style.display = 'block';
+}
+
+// CdA Chart animation
+(function() {
+  const canvas = document.getElementById('cdaChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let t = 0;
+  function resize() {
+    canvas.width = canvas.offsetWidth * 2;
+    canvas.height = canvas.offsetHeight * 2;
+    ctx.scale(2, 2);
+  }
+  resize();
+  const w = canvas.offsetWidth, h = canvas.offsetHeight;
+
+  function animate() {
+    ctx.clearRect(0, 0, w, h);
+    // Grid
+    ctx.strokeStyle = 'rgba(0,200,150,0.06)';
+    ctx.lineWidth = 0.5;
+    for (let y = 0; y < h; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    // Curve
+    const pts = [];
+    for (let x = 0; x < w; x += 2) {
+      const p = x / w;
+      const base = h * 0.3 + (h * 0.35) * (1 - p * 0.4);
+      const noise = Math.sin(x * 0.05 + t * 0.02) * 8 + Math.sin(x * 0.12 + t * 0.01) * 4;
+      pts.push({ x, y: base + noise });
+    }
+    // Fill
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    pts.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    const grd = ctx.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, 'rgba(0,200,150,0.08)'); grd.addColorStop(1, 'rgba(0,200,150,0)');
+    ctx.fillStyle = grd; ctx.fill();
+    // Line
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    pts.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = 'rgba(0,200,150,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    // Dot
+    const di = Math.floor((t * 2) % pts.length);
+    const dot = pts[di];
+    ctx.beginPath(); ctx.arc(dot.x, dot.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#00c896'; ctx.fill();
+    ctx.beginPath(); ctx.arc(dot.x, dot.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,200,150,0.15)'; ctx.fill();
+    t++;
+    requestAnimationFrame(animate);
+  }
+  animate();
+  window.addEventListener('resize', resize);
+})();
+</script>
+</body>
+</html>
